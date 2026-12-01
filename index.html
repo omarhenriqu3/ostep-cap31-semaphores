@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Semáforos · OSTEP Capítulo 31</title>
+  <link rel="stylesheet" href="assets/estilo.css">
+</head>
+<body>
+<main id="quadro">
+<section class="slide" data-parte="0" data-titulo="Capa">
+<div class="capa"><div><h1>Semáforos</h1><div class="sub">Sistemas Operacionais · OSTEP, Capítulo 31</div>
+<div class="nomes"><span data-nome="1"></span><span data-nome="2"></span></div></div>
+<div class="poste"><i></i><i></i><i></i></div></div>
+<template class="fala">Abertura: apresentem o tema (Semáforos, capítulo 31 do OSTEP) e a dupla.</template>
+</section>
+<section class="slide" data-parte="0" data-titulo="Agenda">
+<div class="secao">Agenda</div><h2>Uma primitiva, dois papéis: lock e condição</h2><div class="faixa "><strong>1</strong><div><h3>Conceito e problemas clássicos</h3><p>Definição, lock, ordenação, buffer limitado, leitores e escritores, filósofos.</p></div><div class="resp"><span data-nome="1"></span></div></div><div class="faixa dois"><strong>2</strong><div><h3>Implementação e prática</h3><p>Throttling, Zemaphore, programas em C e medições em Linux.</p></div><div class="resp"><span data-nome="2"></span></div></div>
+<template class="fala">Duas partes: primeiro o que é um semáforo, os usos básicos e os problemas clássicos; depois throttling, Zemaphore e os programas em C com execuções e medições.</template>
+</section>
+<section class="slide" data-parte="1" data-titulo="O que é um semáforo">
+<div class="secao">31.1 · Definição</div><h2>O que é um semáforo</h2><div class="duas"><pre class="grande" data-foco="1-3|5-8|10-13"><span class="l"><span class="p">sem_t</span> s;</span>
+<span class="l"><span class="f">sem_init</span>(&amp;s, 0, 1);   <span class="c">// 0 = entre threads</span></span>
+<span class="l">                      <span class="c">// 1 = valor inicial</span></span>
+<span class="l"></span>
+<span class="l"><span class="p">int</span> <span class="f">sem_wait</span>(<span class="p">sem_t</span> *s) {   <span class="c">// P()</span></span>
+<span class="l">    <span class="c">// decrementa o valor em 1</span></span>
+<span class="l">    <span class="c">// se ficou negativo: dorme</span></span>
+<span class="l">}</span>
+<span class="l"></span>
+<span class="l"><span class="p">int</span> <span class="f">sem_post</span>(<span class="p">sem_t</span> *s) {   <span class="c">// V()</span></span>
+<span class="l">    <span class="c">// incrementa o valor em 1</span></span>
+<span class="l">    <span class="c">// se alguém espera: acorda um</span></span>
+<span class="l">}</span></pre><ul class="pontos"><li><b>wait</b> pode bloquear a thread que chamou.</li><li><b>post</b> nunca espera por condição: soma e, se preciso, acorda.</li><li>Valor <b>negativo</b> = quantas threads estão na fila (definição de Dijkstra).</li><li>O <b>valor inicial</b> define o comportamento.</li></ul></div>
+<template class="fala">Semáforo é um inteiro manipulado só por sem_wait e sem_post (depois do init). As duas operações são atômicas. wait decrementa e dorme se ficar negativo; post incrementa e acorda alguém se houver. Na definição clássica, valor negativo = número de threads esperando. Dijkstra chamava de P() e V().</template>
+</section>
+<section class="slide" data-parte="1" data-titulo="Semáforo binário">
+<div class="secao">31.2 · Semáforo binário</div><h2>Usando como lock</h2><div class="duas"><div class="pilha"><pre class="grande"><span class="l"><span class="p">sem_t</span> m;</span>
+<span class="l"><span class="f">sem_init</span>(&amp;m, 0, 1);   <span class="c">// X = 1</span></span>
+<span class="l"></span>
+<span class="l"><span class="f">sem_wait</span>(&amp;m);</span>
+<span class="l"><span class="c">// seção crítica</span></span>
+<span class="l"><span class="f">sem_post</span>(&amp;m);</span></pre><p>Posso entregar <b>1</b> recurso logo de início, então o valor começa em <b>1</b>.</p><div class="contador" data-valores="1,0,-1,0,0,1">valor do semáforo <b>1</b></div></div><table><thead><tr><th>Valor</th><th>Thread 0</th><th>Thread 1</th></tr></thead><tbody><tr><td><b>1</b></td><td>livre</td><td>—</td></tr><tr data-passo="1"><td><b>0</b></td><td>wait() retorna: entra</td><td>—</td></tr><tr data-passo="2"><td><b class='neg'>-1</b></td><td>na seção crítica</td><td>wait(): <span class='neg'>dorme</span></td></tr><tr data-passo="3"><td><b>0</b></td><td>post(): acorda T1</td><td>pronta</td></tr><tr data-passo="4"><td><b>0</b></td><td>—</td><td>wait() retorna: entra</td></tr><tr data-passo="5"><td><b>1</b></td><td>—</td><td>post(): lock livre</td></tr></tbody></table></div><div class="demo"><span class="tag">DEMO</span><div class="cmds"><code>./bench-locks -k sem -n 4 -l 100000</code></div><span class="o">4 threads, 400 mil incrementos: o contador fecha certo (assert) porque sem_t com valor 1 é um lock.</span></div>
+<template class="fala">Para usar como lock, o valor inicial é 1. T0 pega o lock (1 para 0); T1 tenta e dorme (-1); T0 libera (0) e acorda T1; T1 libera (1). Como há dois estados úteis, chama-se semáforo binário. DEMONSTRAÇÃO (na pasta codigo/): ./bench-locks -k sem -n 4 -l 100000. 4 threads, 400 mil incrementos: o contador fecha certo (assert) porque sem_t com valor 1 é um lock.</template>
+</section>
+<section class="slide" data-parte="1" data-titulo="Simulador do semáforo" data-passos="4">
+<div class="secao">31.2 e 31.3 · Simulação</div><h2>Valor, fila de espera e região protegida</h2><div class="sim" data-config="{&quot;modo&quot;: &quot;dijkstra&quot;, &quot;threads&quot;: [&quot;A&quot;, &quot;B&quot;, &quot;C&quot;], &quot;cenarios&quot;: [{&quot;nome&quot;: &quot;Lock (valor 1)&quot;, &quot;inicial&quot;: 1, &quot;intro&quot;: &quot;Valor inicial &lt;b&gt;1&lt;/b&gt;: posso entregar 1 recurso, então é um lock. Avance com a seta ou clique nos botões.&quot;, &quot;passos&quot;: [{&quot;t&quot;: &quot;A&quot;, &quot;op&quot;: &quot;wait&quot;, &quot;texto&quot;: &quot;&lt;b&gt;A faz wait()&lt;/b&gt;: valor 1 → 0. Não ficou negativo, então A passa e usa o recurso.&quot;}, {&quot;t&quot;: &quot;B&quot;, &quot;op&quot;: &quot;wait&quot;, &quot;texto&quot;: &quot;&lt;b&gt;B faz wait()&lt;/b&gt;: valor 0 → -1. Negativo: B &lt;b&gt;dorme&lt;/b&gt; na fila. O -1 conta uma thread esperando.&quot;}, {&quot;t&quot;: &quot;A&quot;, &quot;op&quot;: &quot;post&quot;, &quot;texto&quot;: &quot;&lt;b&gt;A faz post()&lt;/b&gt;: valor -1 → 0 e &lt;b&gt;acorda B&lt;/b&gt;, que passa a usar o recurso.&quot;}, {&quot;t&quot;: &quot;B&quot;, &quot;op&quot;: &quot;post&quot;, &quot;texto&quot;: &quot;&lt;b&gt;B faz post()&lt;/b&gt;: valor 0 → 1. Lock livre de novo.&quot;}]}, {&quot;nome&quot;: &quot;Ordenação (valor 0)&quot;, &quot;inicial&quot;: 0, &quot;labels&quot;: {&quot;A&quot;: &quot;filha&quot;, &quot;B&quot;: &quot;pai&quot;}, &quot;intro&quot;: &quot;Valor inicial &lt;b&gt;0&lt;/b&gt;: o evento ainda não aconteceu. B é o pai e A é a filha.&quot;, &quot;passos&quot;: [{&quot;t&quot;: &quot;B&quot;, &quot;op&quot;: &quot;wait&quot;, &quot;texto&quot;: &quot;O &lt;b&gt;pai&lt;/b&gt; chega primeiro e faz wait(): valor 0 → -1, então ele dorme esperando a filha.&quot;}, {&quot;t&quot;: &quot;A&quot;, &quot;op&quot;: &quot;post&quot;, &quot;texto&quot;: &quot;A &lt;b&gt;filha&lt;/b&gt; termina e faz post(): valor -1 → 0 e acorda o pai.&quot;}, {&quot;texto&quot;: &quot;Se a filha tivesse terminado antes, o post deixaria o valor em &lt;b&gt;1&lt;/b&gt; e o pai passaria direto no wait(): o aviso não se perde.&quot;}]}, {&quot;nome&quot;: &quot;Throttling (valor 2)&quot;, &quot;inicial&quot;: 2, &quot;intro&quot;: &quot;Valor inicial &lt;b&gt;2&lt;/b&gt;: no máximo 2 threads podem estar na região ao mesmo tempo.&quot;, &quot;passos&quot;: [{&quot;t&quot;: &quot;A&quot;, &quot;op&quot;: &quot;wait&quot;, &quot;texto&quot;: &quot;A entra: valor 2 → 1.&quot;}, {&quot;t&quot;: &quot;B&quot;, &quot;op&quot;: &quot;wait&quot;, &quot;texto&quot;: &quot;B entra: valor 1 → 0. A região está cheia.&quot;}, {&quot;t&quot;: &quot;C&quot;, &quot;op&quot;: &quot;wait&quot;, &quot;texto&quot;: &quot;C tenta entrar: valor 0 → -1, então &lt;b&gt;dorme&lt;/b&gt;. É assim que o semáforo limita a admissão.&quot;}, {&quot;t&quot;: &quot;A&quot;, &quot;op&quot;: &quot;post&quot;, &quot;texto&quot;: &quot;A sai: valor -1 → 0 e acorda C, que ocupa a vaga.&quot;}]}]}"></div>
+<template class="fala">Use o simulador para mostrar o que a tabela mostrou: o valor, quem passa e quem dorme. Cenário 1: lock. Cenário 2: ordenação pai/filha. Cenário 3: limitar threads. Cada seta para a direita executa uma operação. Os botões permitem testar outras sequências, e o botão reiniciar volta ao passo atual.</template>
+</section>
+<section class="slide" data-parte="1" data-titulo="Ordenação de eventos">
+<div class="secao">31.3 · Ordenação</div><h2>O pai espera a filha</h2><div class="duas"><pre><span class="l"><span class="p">sem_t</span> s;   <span class="c">// sem_init(&amp;s, 0, 0);</span></span>
+<span class="l"></span>
+<span class="l"><span class="p">void</span> *<span class="f">child</span>(<span class="p">void</span> *arg) {</span>
+<span class="l">    <span class="f">printf</span>("child\n");</span>
+<span class="l"><span class="m certo">    <span class="f">sem_post</span>(&amp;s);   <span class="c">// "terminei"</span></span></span>
+<span class="l">    <span class="p">return</span> NULL;</span>
+<span class="l">}</span>
+<span class="l"></span>
+<span class="l"><span class="p">int</span> <span class="f">main</span>() {</span>
+<span class="l">    <span class="f">printf</span>("parent: begin\n");</span>
+<span class="l">    <span class="f">Pthread_create</span>(&amp;c, NULL, child, NULL);</span>
+<span class="l"><span class="m certo">    <span class="f">sem_wait</span>(&amp;s);   <span class="c">// espera a filha</span></span></span>
+<span class="l">    <span class="f">printf</span>("parent: end\n");</span>
+<span class="l">}</span></pre><div class="pilha"><div data-passo="1"><div class="secao">Caso 1: o pai chega primeiro</div><table><thead><tr><th>Valor</th><th>Pai</th><th>Filha</th></tr></thead><tbody><tr><td><b class='neg'>-1</b></td><td>wait(): <span class='neg'>dorme</span></td><td>pronta</td></tr><tr><td><b>0</b></td><td>acordado</td><td>post()</td></tr><tr><td><b>0</b></td><td>wait() retorna</td><td>fim</td></tr></tbody></table></div><div data-passo="2"><div class="secao">Caso 2: a filha termina primeiro</div><table><thead><tr><th>Valor</th><th>Pai</th><th>Filha</th></tr></thead><tbody><tr><td><b>1</b></td><td>pronto</td><td>post(): ninguém esperando</td></tr><tr><td><b>0</b></td><td>wait() retorna <b>sem dormir</b></td><td>fim</td></tr></tbody></table></div></div></div><div class="demo"><span class="tag">DEMO</span><div class="cmds"><code>./fork-join</code></div><span class="o">O pai imprime begin, espera 1 s pela filha e só então imprime end.</span></div>
+<template class="fala">Aqui o semáforo funciona como variável de condição. Começa em 0 porque o evento ainda não aconteceu. Caso 1: o pai chega antes, vai a -1 e dorme. Caso 2: a filha termina antes, o valor fica 1 e o pai passa direto. O sinal não se perde porque fica guardado no valor. DEMONSTRAÇÃO (na pasta codigo/): ./fork-join. O pai imprime begin, espera 1 s pela filha e só então imprime end.</template>
+</section>
+<section class="slide" data-parte="1" data-titulo="Buffer limitado: 1ª tentativa">
+<div class="secao">31.4 · Produtor e consumidor</div><h2>Primeira tentativa: só empty e full</h2><div class="duas"><pre><span class="l"><span class="c">// empty = MAX      full = 0</span></span>
+<span class="l"></span>
+<span class="l"><span class="p">void</span> *<span class="f">producer</span>(<span class="p">void</span> *arg) {</span>
+<span class="l">    <span class="p">for</span> (i = 0; i &lt; loops; i++) {</span>
+<span class="l">        <span class="f">sem_wait</span>(&amp;empty);   <span class="c">// P1</span></span>
+<span class="l">        <span class="f">put</span>(i);             <span class="c">// P2</span></span>
+<span class="l">        <span class="f">sem_post</span>(&amp;full);    <span class="c">// P3</span></span>
+<span class="l">    }</span>
+<span class="l">}</span>
+<span class="l"></span>
+<span class="l"><span class="p">void</span> *<span class="f">consumer</span>(<span class="p">void</span> *arg) {</span>
+<span class="l">    <span class="p">while</span> (tmp != -1) {</span>
+<span class="l">        <span class="f">sem_wait</span>(&amp;full);    <span class="c">// C1</span></span>
+<span class="l">        tmp = <span class="f">get</span>();        <span class="c">// C2</span></span>
+<span class="l">        <span class="f">sem_post</span>(&amp;empty);   <span class="c">// C3</span></span>
+<span class="l">    }</span>
+<span class="l">}</span></pre><div class="pilha"><pre><span class="l"><span class="p">void</span> <span class="f">put</span>(<span class="p">int</span> value) {</span>
+<span class="l"><span class="m erro">    buffer[fill] = value;     <span class="c">// F1</span></span></span>
+<span class="l"><span class="m erro">    fill = (fill + 1) % MAX;  <span class="c">// F2</span></span></span>
+<span class="l">}</span></pre><div class="nota" data-passo="1"><b>Pa</b> executa F1 com <code>fill = 0</code> e é interrompido antes de F2.</div><div class="nota ruim" data-passo="2"><b>Pb</b> executa F1 na <b>mesma posição</b>: o dado de Pa é perdido. Falta <b>exclusão mútua</b>.</div></div></div>
+<template class="fala">empty começa em MAX e full em 0. Com MAX=1 funciona. Com MAX maior que 1 e vários produtores há condição de corrida: Pa grava em buffer[fill] e é interrompido antes de avançar fill; Pb grava na mesma posição e sobrescreve o dado.</template>
+</section>
+<section class="slide" data-parte="1" data-titulo="Mutex por fora: deadlock">
+<div class="secao">31.4 · Segunda tentativa</div><h2>Mutex por fora causa deadlock</h2><div class="duas"><pre class="grande" data-foco="9|10|2"><span class="l"><span class="c">// producer</span></span>
+<span class="l"><span class="m erro"><span class="f">sem_wait</span>(&amp;mutex);    <span class="c">// P0</span></span></span>
+<span class="l"><span class="f">sem_wait</span>(&amp;empty);    <span class="c">// P1</span></span>
+<span class="l"><span class="f">put</span>(i);              <span class="c">// P2</span></span>
+<span class="l"><span class="f">sem_post</span>(&amp;full);     <span class="c">// P3</span></span>
+<span class="l"><span class="f">sem_post</span>(&amp;mutex);    <span class="c">// P4</span></span>
+<span class="l"></span>
+<span class="l"><span class="c">// consumer</span></span>
+<span class="l"><span class="m erro"><span class="f">sem_wait</span>(&amp;mutex);    <span class="c">// C0</span></span></span>
+<span class="l"><span class="m erro"><span class="f">sem_wait</span>(&amp;full);     <span class="c">// C1  dorme COM o lock</span></span></span>
+<span class="l"><span class="p">int</span> tmp = <span class="f">get</span>();     <span class="c">// C2</span></span>
+<span class="l"><span class="f">sem_post</span>(&amp;empty);    <span class="c">// C3</span></span>
+<span class="l"><span class="f">sem_post</span>(&amp;mutex);    <span class="c">// C4</span></span></pre><svg viewBox="0 0 560 400" style="width:100%"><defs><marker id="v" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#1d7a4c"/></marker><marker id="r" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#c0392b"/></marker></defs><rect x="190" y="20" width="180" height="62" rx="6" fill="#fffdf8" stroke="#1c2230" stroke-width="2"/><text x="280.0" y="58" text-anchor="middle" font-size="19" font-weight="600" fill="#1c2230">mutex</text><rect x="10" y="290" width="180" height="62" rx="6" fill="#fffdf8" stroke="#1c2230" stroke-width="2"/><text x="100.0" y="328" text-anchor="middle" font-size="19" font-weight="600" fill="#1c2230">Consumidor</text><rect x="370" y="290" width="180" height="62" rx="6" fill="#fffdf8" stroke="#1c2230" stroke-width="2"/><text x="460.0" y="328" text-anchor="middle" font-size="19" font-weight="600" fill="#1c2230">Produtor</text><g data-passo="1"><path d="M90 288 C90 160 120 60 186 52" fill="none" stroke="#1d7a4c" stroke-width="4" marker-end="url(#v)"/><text x="20" y="150" font-size="17" font-weight="600" fill="#1d7a4c">1. segura</text></g><g data-passo="2"><path d="M192 321 L365 321" stroke="#c0392b" stroke-width="4" stroke-dasharray="9 6" marker-end="url(#r)"/><text x="280" y="372" text-anchor="middle" font-size="17" font-weight="600" fill="#c0392b">2. espera post(full)</text></g><g data-passo="3"><path d="M470 288 C470 160 440 60 374 52" fill="none" stroke="#c0392b" stroke-width="4" stroke-dasharray="9 6" marker-end="url(#r)"/><text x="482" y="150" font-size="17" font-weight="600" fill="#c0392b">3. espera</text></g></svg></div><div class="demo"><span class="tag">DEMO</span><div class="cmds"><code>timeout 2 ./producer-consumer -d -v -l 3; echo $?</code></div><span class="o">Trava: só aparece o mutex pedido e o código de saída é 124 (timeout).</span></div>
+<template class="fala">Adicionamos um mutex em volta de tudo. O consumidor roda primeiro: pega o mutex (passo 1) e dorme em full sem soltar o mutex (passo 2). O produtor tenta o mutex e dorme (passo 3). Só o produtor poderia acordar o consumidor: deadlock. DEMONSTRAÇÃO (na pasta codigo/): timeout 2 ./producer-consumer -d -v -l 3; echo $?. Trava: só aparece o mutex pedido e o código de saída é 124 (timeout).</template>
+</section>
+<section class="slide" data-parte="1" data-titulo="Buffer limitado: solução">
+<div class="secao">31.4 · Solução</div><h2>Mutex por dentro</h2><div class="duas"><pre class="grande" data-foco="2|3-5|6|8-13"><span class="l"><span class="c">// producer</span></span>
+<span class="l"><span class="f">sem_wait</span>(&amp;empty);    <span class="c">// há vaga?</span></span>
+<span class="l"><span class="m certo"><span class="f">sem_wait</span>(&amp;mutex);</span></span>
+<span class="l"><span class="f">put</span>(i);              <span class="c">// seção crítica</span></span>
+<span class="l"><span class="m certo"><span class="f">sem_post</span>(&amp;mutex);</span></span>
+<span class="l"><span class="f">sem_post</span>(&amp;full);     <span class="c">// há item</span></span>
+<span class="l"></span>
+<span class="l"><span class="c">// consumer</span></span>
+<span class="l"><span class="f">sem_wait</span>(&amp;full);     <span class="c">// há item?</span></span>
+<span class="l"><span class="m certo"><span class="f">sem_wait</span>(&amp;mutex);</span></span>
+<span class="l"><span class="p">int</span> tmp = <span class="f">get</span>();     <span class="c">// seção crítica</span></span>
+<span class="l"><span class="m certo"><span class="f">sem_post</span>(&amp;mutex);</span></span>
+<span class="l"><span class="f">sem_post</span>(&amp;empty);    <span class="c">// há vaga</span></span></pre><div class="pilha"><div class="secao">Como escolher o valor inicial</div><table><thead><tr><th>Semáforo</th><th>Inicia em</th><th>Por quê</th></tr></thead><tbody><tr><td>mutex</td><td><b>1</b></td><td>o lock está livre</td></tr><tr><td>ordenação</td><td><b>0</b></td><td>nada aconteceu ainda</td></tr><tr><td>empty</td><td><b>MAX</b></td><td>todas as vagas livres</td></tr><tr><td>full</td><td><b>0</b></td><td>nada produzido</td></tr><tr><td>throttle</td><td><b>N</b></td><td>N podem entrar</td></tr></tbody></table><div class="nota">Pergunte: <b>quantos recursos posso entregar logo após inicializar?</b></div></div></div><div class="demo"><span class="tag">DEMO</span><div class="cmds"><code>./producer-consumer -m 10 -p 8 -c 8 -l 20000</code></div><span class="o">8 produtores e 8 consumidores: soma e esperado saem iguais, sem perder item.</span></div>
+<template class="fala">A correção é reduzir o escopo do lock: primeiro espera a condição (empty ou full), depois pega o mutex, só em volta de put e get. Para o valor inicial, pergunte quantos recursos posso entregar imediatamente. DEMONSTRAÇÃO (na pasta codigo/): ./producer-consumer -m 10 -p 8 -c 8 -l 20000. 8 produtores e 8 consumidores: soma e esperado saem iguais, sem perder item.</template>
+</section>
+<section class="slide" data-parte="1" data-titulo="Leitores e escritores">
+<div class="secao">31.5 · Lock leitor/escritor</div><h2>Muitos leem, um escreve</h2><div class="duas"><pre><span class="l"><span class="p">void</span> <span class="f">acquire_readlock</span>(rwlock_t *rw) {</span>
+<span class="l">    <span class="f">sem_wait</span>(&amp;rw-&gt;lock);</span>
+<span class="l">    rw-&gt;readers++;</span>
+<span class="l"><span class="m certo">    <span class="p">if</span> (rw-&gt;readers == 1)          <span class="c">// primeiro</span></span></span>
+<span class="l"><span class="m certo">        <span class="f">sem_wait</span>(&amp;rw-&gt;writelock);</span></span>
+<span class="l">    <span class="f">sem_post</span>(&amp;rw-&gt;lock);</span>
+<span class="l">}</span>
+<span class="l"></span>
+<span class="l"><span class="p">void</span> <span class="f">release_readlock</span>(rwlock_t *rw) {</span>
+<span class="l">    <span class="f">sem_wait</span>(&amp;rw-&gt;lock);</span>
+<span class="l">    rw-&gt;readers--;</span>
+<span class="l"><span class="m certo">    <span class="p">if</span> (rw-&gt;readers == 0)          <span class="c">// último</span></span></span>
+<span class="l"><span class="m certo">        <span class="f">sem_post</span>(&amp;rw-&gt;writelock);</span></span>
+<span class="l">    <span class="f">sem_post</span>(&amp;rw-&gt;lock);</span>
+<span class="l">}</span></pre><div class="pilha"><pre><span class="l"><span class="p">void</span> <span class="f">acquire_writelock</span>(rwlock_t *rw) {</span>
+<span class="l">    <span class="f">sem_wait</span>(&amp;rw-&gt;writelock);</span>
+<span class="l">}</span>
+<span class="l"><span class="p">void</span> <span class="f">release_writelock</span>(rwlock_t *rw) {</span>
+<span class="l">    <span class="f">sem_post</span>(&amp;rw-&gt;writelock);</span>
+<span class="l">}</span></pre><div class="nota ruim" data-passo="1"><b>Starvation:</b> enquanto houver ao menos um leitor, o escritor não entra.</div><div class="nota" data-passo="2"><b>Lei de Hill:</b> o lock mais sofisticado tem mais overhead. Tente primeiro o simples.</div></div></div><div class="demo"><span class="tag">DEMO</span><div class="cmds"><code>./reader-writer -r 8 -s 2</code></div><span class="o">Com 8 leitores o escritor consegue entrar só 1 vez em 2 s (starvation).</span></div>
+<template class="fala">Várias leituras podem ocorrer juntas; escrita é exclusiva. O primeiro leitor pega writelock em nome do grupo e o último devolve. Problema: se sempre chegam leitores, o escritor passa fome (medimos isso mais adiante). Lei de Hill: a solução simples muitas vezes é a melhor. DEMONSTRAÇÃO (na pasta codigo/): ./reader-writer -r 8 -s 2. Com 8 leitores o escritor consegue entrar só 1 vez em 2 s (starvation).</template>
+</section>
+<section class="slide" data-parte="1" data-titulo="Jantar dos filósofos">
+<div class="secao">31.6 · Dining philosophers</div><h2>O jantar dos filósofos</h2><div class="duas"><div class="pilha"><pre><span class="l"><span class="p">int</span> <span class="f">left</span>(<span class="p">int</span> p)  { <span class="p">return</span> p; }</span>
+<span class="l"><span class="p">int</span> <span class="f">right</span>(<span class="p">int</span> p) { <span class="p">return</span> (p + 1) % 5; }</span>
+<span class="l"><span class="c">// sem_t forks[5];  cada um inicia em 1</span></span></pre><div data-passo="1"><pre><span class="l"><span class="c">// quebrado: todos iguais</span></span>
+<span class="l"><span class="m erro"><span class="f">sem_wait</span>(&amp;forks[<span class="f">left</span>(p)]);</span></span>
+<span class="l"><span class="m erro"><span class="f">sem_wait</span>(&amp;forks[<span class="f">right</span>(p)]);</span></span></pre></div><div data-passo="2"><pre><span class="l"><span class="c">// solução: o último inverte</span></span>
+<span class="l"><span class="m certo"><span class="p">if</span> (p == 4) {</span></span>
+<span class="l"><span class="m certo">    <span class="f">sem_wait</span>(&amp;forks[<span class="f">right</span>(p)]);</span></span>
+<span class="l"><span class="m certo">    <span class="f">sem_wait</span>(&amp;forks[<span class="f">left</span>(p)]);</span></span>
+<span class="l"><span class="m certo">} <span class="p">else</span> { /* esquerda, depois direita */ }</span></span></pre></div></div><svg viewBox="0 0 520 450" style="width:100%;max-height:430px"><defs><marker id="fv" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#1d7a4c"/></marker><marker id="fr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#c0392b"/></marker></defs><g class="errado"><line x1="291" y1="72" x2="325" y2="95" stroke="#1d7a4c" stroke-width="4" marker-end="url(#fv)"/><line x1="229" y1="72" x2="195" y2="95" stroke="#c0392b" stroke-width="4" stroke-dasharray="7 5" marker-end="url(#fr)"/><line x1="119" y1="151" x2="152" y2="127" stroke="#1d7a4c" stroke-width="4" marker-end="url(#fv)"/><line x1="100" y1="211" x2="111" y2="250" stroke="#c0392b" stroke-width="4" stroke-dasharray="7 5" marker-end="url(#fr)"/><line x1="142" y1="340" x2="128" y2="301" stroke="#1d7a4c" stroke-width="4" marker-end="url(#fv)"/><line x1="192" y1="376" x2="233" y2="377" stroke="#c0392b" stroke-width="4" stroke-dasharray="7 5" marker-end="url(#fr)"/><line x1="328" y1="376" x2="287" y2="377" stroke="#1d7a4c" stroke-width="4" marker-end="url(#fv)"/><line x1="378" y1="340" x2="392" y2="301" stroke="#c0392b" stroke-width="4" stroke-dasharray="7 5" marker-end="url(#fr)"/><line x1="420" y1="211" x2="409" y2="250" stroke="#1d7a4c" stroke-width="4" marker-end="url(#fv)"/><line x1="401" y1="151" x2="368" y2="127" stroke="#c0392b" stroke-width="4" stroke-dasharray="7 5" marker-end="url(#fr)"/></g><g class="corrigido"><line x1="291" y1="72" x2="325" y2="95" stroke="#1d7a4c" stroke-width="4" marker-end="url(#fv)"/><line x1="229" y1="72" x2="195" y2="95" stroke="#c0392b" stroke-width="4" stroke-dasharray="7 5" marker-end="url(#fr)"/><line x1="119" y1="151" x2="152" y2="127" stroke="#1d7a4c" stroke-width="4" marker-end="url(#fv)"/><line x1="100" y1="211" x2="111" y2="250" stroke="#c0392b" stroke-width="4" stroke-dasharray="7 5" marker-end="url(#fr)"/><line x1="142" y1="340" x2="128" y2="301" stroke="#1d7a4c" stroke-width="4" marker-end="url(#fv)"/><line x1="192" y1="376" x2="233" y2="377" stroke="#c0392b" stroke-width="4" stroke-dasharray="7 5" marker-end="url(#fr)"/><line x1="328" y1="376" x2="287" y2="377" stroke="#1d7a4c" stroke-width="4" marker-end="url(#fv)"/><line x1="378" y1="340" x2="392" y2="301" stroke="#1d7a4c" stroke-width="4" marker-end="url(#fv)"/><line x1="401" y1="151" x2="368" y2="127" stroke="#c0392b" stroke-width="4" stroke-dasharray="7 5" marker-end="url(#fr)"/></g><circle cx="260" cy="50" r="34" fill="#1c2230"/><text x="260" y="57" text-anchor="middle" font-size="19" font-weight="600" fill="#fff">P0</text><circle cx="89" cy="174" r="34" fill="#1c2230"/><text x="89" y="181" text-anchor="middle" font-size="19" font-weight="600" fill="#fff">P1</text><circle cx="154" cy="376" r="34" fill="#1c2230"/><text x="154" y="383" text-anchor="middle" font-size="19" font-weight="600" fill="#fff">P2</text><circle cx="366" cy="376" r="34" fill="#1c2230"/><text x="366" y="383" text-anchor="middle" font-size="19" font-weight="600" fill="#fff">P3</text><circle cx="431" cy="174" r="34" fill="#1c2230"/><text x="431" y="181" text-anchor="middle" font-size="19" font-weight="600" fill="#fff">P4</text><rect x="324" y="91" width="46" height="38" rx="5" fill="#fffdf8" stroke="#1c2230" stroke-width="2"/><text x="347" y="116" text-anchor="middle" font-size="16" font-weight="600" fill="#1c2230">f0</text><rect x="150" y="91" width="46" height="38" rx="5" fill="#fffdf8" stroke="#1c2230" stroke-width="2"/><text x="173" y="116" text-anchor="middle" font-size="16" font-weight="600" fill="#1c2230">f1</text><rect x="96" y="257" width="46" height="38" rx="5" fill="#fffdf8" stroke="#1c2230" stroke-width="2"/><text x="119" y="282" text-anchor="middle" font-size="16" font-weight="600" fill="#1c2230">f2</text><rect x="237" y="359" width="46" height="38" rx="5" fill="#fffdf8" stroke="#1c2230" stroke-width="2"/><text x="260" y="384" text-anchor="middle" font-size="16" font-weight="600" fill="#1c2230">f3</text><rect x="378" y="257" width="46" height="38" rx="5" fill="#fffdf8" stroke="#1c2230" stroke-width="2"/><text x="401" y="282" text-anchor="middle" font-size="16" font-weight="600" fill="#1c2230">f4</text></svg></div><div class="demo"><span class="tag">DEMO</span><div class="cmds"><code>timeout 2 ./dining-philosophers -d -v</code><code>./dining-philosophers -l 200</code></div><span class="o">Com -d todos pegam o garfo esquerdo e travam; sem -d (um inverte a ordem) terminam as 1000 refeições.</span></div>
+<template class="fala">Cinco filósofos, cinco garfos; cada um precisa dos dois vizinhos. Passo 1: todos pegam o da esquerda (verde) e esperam o da direita (vermelho): ciclo, deadlock. Passo 2: P4 pega na ordem inversa. Ele disputa f0 antes de pegar f4, então f4 fica livre para P3, que come, e o ciclo se quebra. DEMONSTRAÇÃO (na pasta codigo/): timeout 2 ./dining-philosophers -d -v | ./dining-philosophers -l 200. Com -d todos pegam o garfo esquerdo e travam; sem -d (um inverte a ordem) terminam as 1000 refeições.</template>
+</section>
+<section class="slide" data-parte="2" data-titulo="Thread throttling">
+<div class="secao">31.7 · Controle de admissão</div><h2>Limitando quantas threads entram</h2><div class="duas"><div class="pilha"><pre class="grande"><span class="l"><span class="f">sem_init</span>(&amp;limite, 0, N);</span>
+<span class="l"></span>
+<span class="l"><span class="f">sem_wait</span>(&amp;limite);</span>
+<span class="l"><span class="c">// região que usa muita memória</span></span>
+<span class="l"><span class="c">// (no máximo N threads aqui)</span></span>
+<span class="l"><span class="f">sem_post</span>(&amp;limite);</span></pre><div class="nota ruim">Sem limite, a soma das alocações passa da RAM, o sistema troca páginas com o disco (<b>thrashing</b>) e tudo fica lento.</div></div><div class="pilha"><div class="secao">Execução de throttle.c</div><pre class="grande"><span class="l">$ ./throttle -n 200 -k 4</span>
+<span class="l"><span class="m certo">threads=200 limite=4 pico=4</span></span>
+<span class="l">$ ./throttle -n 200 -k 16</span>
+<span class="l"><span class="m certo">threads=200 limite=16 pico=16</span></span></pre></div></div><div class="demo"><span class="tag">DEMO</span><div class="cmds"><code>./throttle -n 200 -k 4</code></div><span class="o">200 threads, limite 4: o pico de threads na região é 4.</span></div>
+<template class="fala">Throttling é controle de admissão: se centenas de threads entrarem juntas numa região que usa muita memória, a máquina começa a fazer thrashing. Um semáforo iniciado em N limita quantas entram. No nosso throttle.c com 200 threads e limite 4, o pico observado foi 4; com limite 16, foi 16. DEMONSTRAÇÃO (na pasta codigo/): ./throttle -n 200 -k 4. 200 threads, limite 4: o pico de threads na região é 4.</template>
+</section>
+<section class="slide" data-parte="2" data-titulo="Zemaphore">
+<div class="secao">31.8 · Implementação</div><h2>Construindo um semáforo (Zemaphore)</h2><div class="duas"><pre class="grande" data-foco="1-5|8|9-10|11-12"><span class="l"><span class="p">typedef</span> <span class="p">struct</span> {</span>
+<span class="l">    <span class="p">int</span> value;</span>
+<span class="l">    pthread_cond_t cond;</span>
+<span class="l">    pthread_mutex_t lock;</span>
+<span class="l">} Zem_t;</span>
+<span class="l"></span>
+<span class="l"><span class="p">void</span> <span class="f">Zem_wait</span>(Zem_t *s) {</span>
+<span class="l">    <span class="f">Mutex_lock</span>(&amp;s-&gt;lock);</span>
+<span class="l"><span class="m certo">    <span class="p">while</span> (s-&gt;value &lt;= 0)</span></span>
+<span class="l">        <span class="f">Cond_wait</span>(&amp;s-&gt;cond, &amp;s-&gt;lock);</span>
+<span class="l">    s-&gt;value--;</span>
+<span class="l">    <span class="f">Mutex_unlock</span>(&amp;s-&gt;lock);</span>
+<span class="l">}</span></pre><div class="pilha"><pre><span class="l"><span class="p">void</span> <span class="f">Zem_post</span>(Zem_t *s) {</span>
+<span class="l">    <span class="f">Mutex_lock</span>(&amp;s-&gt;lock);</span>
+<span class="l">    s-&gt;value++;</span>
+<span class="l">    <span class="f">Cond_signal</span>(&amp;s-&gt;cond);</span>
+<span class="l">    <span class="f">Mutex_unlock</span>(&amp;s-&gt;lock);</span>
+<span class="l">}</span></pre><div class="nota" data-passo="1">O valor <b>nunca fica negativo</b>: diferente de Dijkstra, igual ao Linux.</div><div class="nota ruim" data-passo="2">O contrário (variável de condição feita com semáforos) é <b>muito mais difícil</b> e sujeito a bugs.</div></div></div><div class="demo"><span class="tag">DEMO</span><div class="cmds"><code>./bench-locks -k zem -n 4 -l 100000</code></div><span class="o">O mesmo contador protegido pelo semáforo que acabamos de construir: sem erro.</span></div>
+<template class="fala">Zemaphore: um semáforo feito com mutex, variável de condição e um inteiro. Use while, não if, no wait. O valor nunca fica negativo, então não conta quem espera; é mais fácil de implementar e corresponde ao comportamento do Linux. O caminho inverso, variável de condição com semáforos, é bem mais difícil. DEMONSTRAÇÃO (na pasta codigo/): ./bench-locks -k zem -n 4 -l 100000. O mesmo contador protegido pelo semáforo que acabamos de construir: sem erro.</template>
+</section>
+<section class="slide" data-parte="2" data-titulo="Zemaphore em ação" data-passos="5">
+<div class="secao">31.8 · Zemaphore</div><h2>O que acontece dentro do wait e do post</h2><div class="sim" data-config="{&quot;modo&quot;: &quot;zem&quot;, &quot;threads&quot;: [&quot;A&quot;, &quot;B&quot;, &quot;C&quot;], &quot;cenarios&quot;: [{&quot;nome&quot;: &quot;Dois threads&quot;, &quot;inicial&quot;: 1, &quot;intro&quot;: &quot;&lt;b&gt;Zem_t&lt;/b&gt; com valor 1. Dentro de cada operação há um mutex e uma variável de condição.&quot;, &quot;passos&quot;: [{&quot;t&quot;: &quot;A&quot;, &quot;op&quot;: &quot;wait&quot;, &quot;texto&quot;: &quot;&lt;b&gt;A: Zem_wait&lt;/b&gt;. Pega o mutex, vê valor 1 (não é &lt;= 0), faz valor-- → 0 e entra.&quot;}, {&quot;t&quot;: &quot;B&quot;, &quot;op&quot;: &quot;wait&quot;, &quot;texto&quot;: &quot;&lt;b&gt;B: Zem_wait&lt;/b&gt;. valor 0, o while continua: &lt;code&gt;cond_wait&lt;/code&gt; dorme e solta o mutex. O valor &lt;b&gt;não vira negativo&lt;/b&gt;.&quot;}, {&quot;t&quot;: &quot;A&quot;, &quot;op&quot;: &quot;post&quot;, &quot;texto&quot;: &quot;&lt;b&gt;A: Zem_post&lt;/b&gt;. valor++ → 1 e &lt;code&gt;cond_signal&lt;/code&gt; acorda B. B revê o while (1 &gt; 0), faz valor-- → 0 e entra.&quot;}, {&quot;t&quot;: &quot;B&quot;, &quot;op&quot;: &quot;post&quot;, &quot;texto&quot;: &quot;&lt;b&gt;B: Zem_post&lt;/b&gt;. valor++ → 1. Tudo livre.&quot;}, {&quot;texto&quot;: &quot;Por isso é &lt;b&gt;while&lt;/b&gt; e não if: quem acorda precisa conferir a condição de novo antes de seguir.&quot;}]}, {&quot;nome&quot;: &quot;Dois dormindo&quot;, &quot;inicial&quot;: 1, &quot;intro&quot;: &quot;Mesmo valor 1, agora com três threads. Veja que um post libera &lt;b&gt;um&lt;/b&gt; só.&quot;, &quot;passos&quot;: [{&quot;t&quot;: &quot;A&quot;, &quot;op&quot;: &quot;wait&quot;, &quot;texto&quot;: &quot;A entra: valor 1 → 0.&quot;}, {&quot;t&quot;: &quot;B&quot;, &quot;op&quot;: &quot;wait&quot;, &quot;texto&quot;: &quot;B dorme na variável de condição.&quot;}, {&quot;t&quot;: &quot;C&quot;, &quot;op&quot;: &quot;wait&quot;, &quot;texto&quot;: &quot;C também dorme. Duas threads na fila e valor 0.&quot;}, {&quot;t&quot;: &quot;A&quot;, &quot;op&quot;: &quot;post&quot;, &quot;texto&quot;: &quot;A faz post: valor 1, signal acorda &lt;b&gt;uma&lt;/b&gt; (B), que consome o valor e entra. C continua dormindo.&quot;}, {&quot;t&quot;: &quot;B&quot;, &quot;op&quot;: &quot;post&quot;, &quot;texto&quot;: &quot;B faz post: valor 1, signal acorda C, que entra. Cada post libera uma thread.&quot;}]}]}"></div>
+<template class="fala">Mesma simulação, agora como o Zemaphore realmente funciona: o valor nunca fica negativo, quem não pode passar dorme em cond_wait, e o post usa cond_signal. No segundo cenário mostre que um post acorda uma thread só. Relembre por que o wait usa while.</template>
+</section>
+<section class="slide" data-parte="2" data-titulo="Programas em C">
+<div class="secao">Homework com pthreads</div><h2>Os programas em C</h2><div class="grade3"><div><b>fork-join.c</b><span>Questão 1: o pai espera a filha.</span></div><div><b>rendezvous.c</b><span>Questão 2: ponto de encontro.</span></div><div><b>barrier.c</b><span>Questão 3: barreira para N threads.</span></div><div><b>reader-writer.c</b><span>Questão 4: lock leitor/escritor.</span></div><div><b>reader-writer-nostarve.c</b><span>Questão 5: catraca para o escritor.</span></div><div><b>mutex-nostarve.c</b><span>Questão 6: algoritmo de Morris.</span></div><div><b>producer-consumer.c</b><span>A opção -d reproduz o deadlock.</span></div><div><b>dining-philosophers.c</b><span>A opção -d trava os filósofos.</span></div><div><b>throttle.c · bench-locks.c</b><span>Limite de threads e custo dos locks.</span></div></div><p style="margin-top:20px">Compilados com <code>gcc 13.3 -O2 -Wall -Wextra -pthread</code>, sem avisos.</p><div class="demo"><span class="tag">DEMO</span><div class="cmds"><code>cd codigo &amp;&amp; make &amp;&amp; ./demo.sh</code></div><span class="o">Compila tudo e abre o menu com todas as demonstrações, uma por vez.</span></div>
+<template class="fala">Apresente os programas da pasta codigo/. Os seis primeiros respondem às seis questões de código do capítulo; os demais demonstram o deadlock do buffer, os filósofos, o throttling e as medições. Não são os arquivos esqueleto do OSTEP. Foram testados em Ubuntu 24.04. DEMONSTRAÇÃO (na pasta codigo/): cd codigo &amp;&amp; make &amp;&amp; ./demo.sh. Compila tudo e abre o menu com todas as demonstrações, uma por vez.</template>
+</section>
+<section class="slide" data-parte="2" data-titulo="Deadlocks em execução">
+<div class="secao">Execução em Ubuntu 24.04</div><h2>Os dois deadlocks na prática</h2><div class="duas"><div class="pilha"><pre><span class="l">$ timeout 2 ./producer-consumer -d -v -l 3</span>
+<span class="l">C: pegou mutex, esperando full</span>
+<span class="l">P: pedindo mutex</span></pre><div data-passo="1"><pre><span class="l">$ echo $?</span>
+<span class="l"><span class="m erro">124          <span class="c">// timeout: deadlock</span></span></span></pre></div><p>Sem <code>-d</code>, o mesmo programa termina com <code>soma=6 esperado=6</code>.</p></div><div data-passo="2"><pre><span class="l">$ timeout 2 ./dining-philosophers -d -v</span>
+<span class="l"><span class="m atencao">P4 pegou f4, quer f0</span></span>
+<span class="l"><span class="m atencao">P1 pegou f1, quer f2</span></span>
+<span class="l"><span class="m atencao">P3 pegou f3, quer f4</span></span>
+<span class="l"><span class="m atencao">P0 pegou f0, quer f1</span></span>
+<span class="l"><span class="m atencao">P2 pegou f2, quer f3</span></span>
+<span class="l">$ echo $?</span>
+<span class="l"><span class="m erro">124          <span class="c">// 5 garfos presos</span></span></span>
+<span class="l">$ ./dining-philosophers -l 200</span>
+<span class="l"><span class="m certo">ok: 1000 refeicoes</span></span></pre></div></div><div class="demo"><span class="tag">DEMO</span><div class="cmds"><code>./demo.sh deadlock-buffer</code><code>./demo.sh deadlock-filosofos</code></div><span class="o">Os dois travam de propósito e o timeout devolve 124.</span></div>
+<template class="fala">Saídas reais. Primeiro o buffer com mutex por fora: o consumidor pega o mutex, o produtor pede o mutex e nada mais acontece; o timeout encerra com código 124. Depois os filósofos: os cinco pegam um garfo e esperam o outro. O programa usa uma barreira e uma pausa de 1 ms entre os garfos para provocar o entrelaçamento. DEMONSTRAÇÃO (na pasta codigo/): ./demo.sh deadlock-buffer | ./demo.sh deadlock-filosofos. Os dois travam de propósito e o timeout devolve 124.</template>
+</section>
+<section class="slide" data-parte="2" data-titulo="Fork/join, rendezvous e barreira">
+<div class="secao">Questões 1 a 3</div><h2>Sincronizando a ordem das threads</h2><div class="duas"><div class="pilha"><pre><span class="l"><span class="c">// rendezvous: a = 0, b = 0</span></span>
+<span class="l"><span class="c">// Thread A            // Thread B</span></span>
+<span class="l"><span class="f">sem_post</span>(&amp;a);          <span class="f">sem_post</span>(&amp;b);</span>
+<span class="l"><span class="f">sem_wait</span>(&amp;b);          <span class="f">sem_wait</span>(&amp;a);</span></pre><pre><span class="l">$ ./rendezvous      <span class="c">// B dorme 1 s antes</span></span>
+<span class="l">parent: begin</span>
+<span class="l">A: antes</span>
+<span class="l">B: antes</span>
+<span class="l">B: depois</span>
+<span class="l">A: depois</span>
+<span class="l">parent: end</span></pre></div><div class="pilha"><pre><span class="l"><span class="c">// barreira: 1ª catraca (entrada)</span></span>
+<span class="l"><span class="f">sem_wait</span>(&amp;x-&gt;mutex);</span>
+<span class="l"><span class="m certo"><span class="p">if</span> (++x-&gt;count == x-&gt;n)</span></span>
+<span class="l"><span class="m certo">    <span class="p">for</span> (i = 0; i &lt; x-&gt;n; i++)</span></span>
+<span class="l"><span class="m certo">        <span class="f">sem_post</span>(&amp;x-&gt;entrada);</span></span>
+<span class="l"><span class="f">sem_post</span>(&amp;x-&gt;mutex);</span>
+<span class="l"><span class="f">sem_wait</span>(&amp;x-&gt;entrada);</span>
+<span class="l"><span class="c">// 2ª catraca (saída): mesma ideia com</span></span>
+<span class="l"><span class="c">// --count == 0 e o semáforo saida</span></span></pre><pre><span class="l">$ ./barrier -n 16 -r 5000 -q</span>
+<span class="l"><span class="m certo">ok: 16 threads, 5000 rodada(s)</span></span></pre></div></div><div class="demo"><span class="tag">DEMO</span><div class="cmds"><code>./rendezvous</code><code>./barrier -n 16 -r 5000 -q</code></div><span class="o">Ninguém passa do ponto de encontro antes da outra thread; a barreira é checada por assert.</span></div>
+<template class="fala">Q1: semáforo em 0. Q2: cada thread faz post no seu e wait no da outra; se as duas fizessem wait primeiro, haveria deadlock. Q3: duas catracas permitem reutilizar a barreira; a última a chegar libera N vezes. O programa verifica com assert, em 5000 rodadas com 16 threads, que ninguém sai antes de todas chegarem. DEMONSTRAÇÃO (na pasta codigo/): ./rendezvous | ./barrier -n 16 -r 5000 -q. Ninguém passa do ponto de encontro antes da outra thread; a barreira é checada por assert.</template>
+</section>
+<section class="slide" data-parte="2" data-titulo="Sem starvation">
+<div class="secao">Questões 5 e 6</div><h2>Evitando starvation</h2><div class="duas"><div class="pilha"><pre><span class="l"><span class="c">// leitor</span></span>
+<span class="l"><span class="m certo"><span class="f">sem_wait</span>(&amp;rw-&gt;catraca);</span></span>
+<span class="l"><span class="m certo"><span class="f">sem_post</span>(&amp;rw-&gt;catraca);</span></span>
+<span class="l">/* ...entra como antes... */</span>
+<span class="l"></span>
+<span class="l"><span class="c">// escritor</span></span>
+<span class="l"><span class="m certo"><span class="f">sem_wait</span>(&amp;rw-&gt;catraca);    <span class="c">// barra novos</span></span></span>
+<span class="l"><span class="f">sem_wait</span>(&amp;rw-&gt;writelock);  <span class="c">// espera atuais</span></span>
+<span class="l"><span class="m certo"><span class="f">sem_post</span>(&amp;rw-&gt;catraca);</span></span></pre><div class="nota">POSIX não garante fila em <code>sem_wait</code>: a prova formal supõe semáforos fortes.</div></div><pre><span class="l"><span class="p">void</span> <span class="f">ns_lock</span>(ns_mutex_t *m) {</span>
+<span class="l">    <span class="f">sem_wait</span>(&amp;m-&gt;mutex);</span>
+<span class="l">    m-&gt;room1++;</span>
+<span class="l">    <span class="f">sem_post</span>(&amp;m-&gt;mutex);</span>
+<span class="l">    <span class="f">sem_wait</span>(&amp;m-&gt;t1);</span>
+<span class="l">    m-&gt;room2++;</span>
+<span class="l">    <span class="f">sem_wait</span>(&amp;m-&gt;mutex);</span>
+<span class="l">    <span class="p">if</span> (--m-&gt;room1 == 0) {</span>
+<span class="l">        <span class="f">sem_post</span>(&amp;m-&gt;mutex);</span>
+<span class="l"><span class="m certo">        <span class="f">sem_post</span>(&amp;m-&gt;t2);   <span class="c">// atende o lote</span></span></span>
+<span class="l">    } <span class="p">else</span> {</span>
+<span class="l">        <span class="f">sem_post</span>(&amp;m-&gt;mutex);</span>
+<span class="l">        <span class="f">sem_post</span>(&amp;m-&gt;t1);</span>
+<span class="l">    }</span>
+<span class="l">    <span class="f">sem_wait</span>(&amp;m-&gt;t2);</span>
+<span class="l">    m-&gt;room2--;</span>
+<span class="l">}</span>
+<span class="l"><span class="p">void</span> <span class="f">ns_unlock</span>(ns_mutex_t *m) {</span>
+<span class="l">    <span class="p">if</span> (m-&gt;room2 == 0) <span class="f">sem_post</span>(&amp;m-&gt;t1);</span>
+<span class="l">    <span class="p">else</span> <span class="f">sem_post</span>(&amp;m-&gt;t2);</span>
+<span class="l">}</span></pre></div><div class="demo esq"><span class="tag">DEMO</span><div class="cmds"><code>./reader-writer-nostarve -r 8 -s 2</code><code>./mutex-nostarve -n 8 -l 5000</code></div><span class="o">Com a catraca o escritor entra centenas de vezes; o mutex justo termina com contador certo.</span></div>
+<template class="fala">Q5: o escritor fecha a catraca; leitores novos param nela e os atuais terminam. O POSIX não garante fila em sem_wait, então a garantia formal supõe semáforos fortes; na medição o efeito é claro. Q6: o algoritmo de Morris usa duas salas e atende em lotes, e vale mesmo com semáforos fracos. DEMONSTRAÇÃO (na pasta codigo/): ./reader-writer-nostarve -r 8 -s 2 | ./mutex-nostarve -n 8 -l 5000. Com a catraca o escritor entra centenas de vezes; o mutex justo termina com contador certo.</template>
+</section>
+<section class="slide" data-parte="2" data-titulo="Medição: starvation">
+<div class="secao">Medição 1 · maior espera do escritor, 8 leitores, 2 s</div><h2>O escritor consegue entrar?</h2><div id="m-fome" style="margin-top:22px"></div><p class="ambiente"></p><div class="demo"><span class="tag">DEMO</span><div class="cmds"><code>./reader-writer -r 8 -s 2</code><code>./reader-writer-nostarve -r 8 -s 2</code></div><span class="o">Compare escritas= e espera_max_ms nas duas saídas.</span></div>
+<template class="fala">Leitores em laço contínuo (1 ms lendo) e um escritor tentando entrar a cada 10 ms, durante 2 s. Na versão simples, com 2 ou mais leitores o escritor só entrou quando os leitores pararam (cerca de 1,9 s). Com a catraca, a espera máxima ficou em poucos milissegundos. Mesmo com 1 leitor há espera longa, porque ele readquire o lock antes de o escritor acordado rodar. Os valores variam entre execuções. DEMONSTRAÇÃO (na pasta codigo/): ./reader-writer -r 8 -s 2 | ./reader-writer-nostarve -r 8 -s 2. Compare escritas= e espera_max_ms nas duas saídas.</template>
+</section>
+<section class="slide" data-parte="2" data-titulo="Medição: custo dos locks">
+<div class="secao">Medição 2 · 8 threads, 20.000 incrementos cada</div><h2>Quanto custa ser justo?</h2><div id="m-locks" style="margin-top:30px"></div><p style="margin-top:14px">Barra = mediana; entre parênteses, mínimo e máximo.</p><p class="ambiente"></p><div class="demo"><span class="tag">DEMO</span><div class="cmds"><code>./demo.sh locks</code></div><span class="o">Roda os quatro locks com 8 threads; compare tempo_ms.</span></div>
+<template class="fala">Contador compartilhado: cada thread faz 20.000 incrementos. O pthread_mutex foi o mais rápido; sem_t e Zemaphore ficaram em uma faixa parecida (os intervalos mínimo e máximo se sobrepõem, então não dá para dizer qual é melhor entre os dois). O mutex sem starvation custa muito mais: impõe revezamento, o que provavelmente força muitas trocas de contexto. A máquina tem só 2 CPUs; em outro hardware os números mudam. DEMONSTRAÇÃO (na pasta codigo/): ./demo.sh locks. Roda os quatro locks com 8 threads; compare tempo_ms.</template>
+</section>
+<section class="slide" data-parte="0" data-titulo="Conclusão">
+<div class="secao">31.9 · Resumo</div><h2>Quatro ideias para levar</h2><div class="grade2"><div><b class="n">1</b>Um semáforo é um <b>inteiro</b> com <code>wait</code> e <code>post</code> atômicos. O valor inicial define o uso.</div><div><b class="n">2</b><b>1</b> serve de lock, <b>0</b> ordena eventos e <b>N</b> conta recursos ou limita threads.</div><div><b class="n">3</b>A <b>ordem dos waits</b> importa: mutex por fora trava o buffer e ordem igual trava os filósofos.</div><div><b class="n">4</b>Evitar <b>starvation</b> exige mais código e pode custar desempenho.</div></div><div class="fim"><h3>Perguntas?</h3><p>Fontes: Arpaci-Dusseau, Operating Systems: Three Easy Pieces, cap. 31 (v1.10); A. Downey, The Little Book of Semaphores.</p></div>
+<template class="fala">Recapitulem os quatro pontos e abram para perguntas. Citem o alerta do capítulo sobre generalização: semáforos não substituem com facilidade as variáveis de condição.</template>
+</section>
+</main>
+<aside id="notas" class="painel"></aside>
+<nav id="indice" class="painel"></nav>
+<script src="assets/equipe.js"></script>
+<script src="assets/dados.js"></script>
+<script>
+(function () {
+  const D = window.MEDICOES, M = D.meta;
+  const br = (v) => v.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+  const barra = (nome, valor, pct, cor) => `<div class="barra"><span>${nome}</span><div class="fundo"><div class="cheio" style="width:${Math.max(pct, 0.6)}%;background:${cor}"></div></div><span>${valor}</span></div>`;
+  document.querySelectorAll(".ambiente").forEach((e) => { e.textContent = `${M.os} · ${M.cpu} · ${M.cpus} CPUs · gcc ${M.compiler} · mediana de ${M.repeticoes} execuções`; });
+
+  const a = D.starvation["reader-writer"], b = D.starvation["reader-writer-nostarve"];
+  const max = Math.max(a[8].espera_max_ms, b[8].espera_max_ms);
+  document.getElementById("m-fome").innerHTML =
+    barra("reader-writer", br(a[8].espera_max_ms) + " ms", 100 * a[8].espera_max_ms / max, "#c0392b") +
+    barra("com catraca", br(b[8].espera_max_ms) + " ms", 100 * b[8].espera_max_ms / max, "#1d7a4c") +
+    `<div class="destaque">Escritas em 2 s com 8 leitores: ${a[8].escritas} no simples, ${b[8].escritas} com catraca.</div>` +
+    `<table><thead><tr><th>Leitores</th><th>Simples: espera máx.</th><th>Escritas</th><th>Catraca: espera máx.</th><th>Escritas</th></tr></thead><tbody>` +
+    Object.keys(a).map((n) => `<tr><td><b>${n}</b></td><td>${br(a[n].espera_max_ms)} ms</td><td>${a[n].escritas}</td><td>${br(b[n].espera_max_ms)} ms</td><td>${b[n].escritas}</td></tr>`).join("") + "</tbody></table>";
+
+  const L = D.locks;
+  const tipos = [["mutex", "pthread_mutex", "#1d7a4c"], ["sem", "sem_t binário", "#2d5f9a"], ["zem", "Zemaphore", "#b97700"], ["nostarve", "mutex-nostarve", "#c0392b"]];
+  const teto = Math.max(...tipos.map(([k]) => L[k][8].mediana_ms));
+  document.getElementById("m-locks").innerHTML = tipos.map(([k, nome, cor]) => {
+    const r = L[k][8];
+    return barra(nome, `${br(r.mediana_ms)} ms (${br(r.min_ms)}–${br(r.max_ms)})`, 100 * r.mediana_ms / teto, cor);
+  }).join("") + `<div class="destaque">O mutex sem starvation foi cerca de ${Math.round(L.nostarve[8].mediana_ms / L.sem[8].mediana_ms)} vezes mais lento que o sem_t.</div>`;
+})();
+</script>
+<script src="assets/simulador.js"></script>
+<script src="assets/apresentacao.js"></script>
+</body>
+</html>
