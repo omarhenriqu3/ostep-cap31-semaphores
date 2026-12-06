@@ -2,12 +2,6 @@
 
 Apresentação em HTML para a disciplina de **Sistemas Operacionais**, cobrindo o Capítulo 31 do OSTEP e as 6 questões de código do *Homework*.
 
-## Equipe
-| Parte | Quem | Slides |
-|---|---|---|
-| 1 · Conceito e problemas clássicos | Omar Henrique | 3 a 11 |
-| 2 · Implementação e prática | Davi Patricio | 12 a 20 |
-
 ## Como abrir
 Abra `index.html` no navegador. Funciona sem internet: as fontes estão em `assets/fontes`.
 
@@ -32,7 +26,7 @@ timeout 2 ./dining-philosophers -d -v         # deadlock (exit 124)
 ./throttle -n 200 -k 4
 ```
 
-## Demonstrações (pontos extras)
+## Demonstrações 
 Cada slide com a faixa **DEMO** indica o comando que deve ser rodado naquele momento da explicação. Para rodar tudo em ordem, com pausa entre elas:
 
 ```bash
