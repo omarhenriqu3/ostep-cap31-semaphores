@@ -1,9 +1,8 @@
 // Controle da apresentacao: todos os slides ficam no mesmo arquivo.
-// Teclas: setas/espaco avancam e voltam, Home/End, F (tela cheia), N (notas), G (indice).
+// Teclas: setas/espaco avancam e voltam, Home/End, F (tela cheia), G (indice).
 (function () {
   const quadro = document.getElementById("quadro");
   const slides = Array.from(quadro.querySelectorAll(".slide"));
-  const notas = document.getElementById("notas");
   const indice = document.getElementById("indice");
   const equipe = window.EQUIPE || [];
   let atual = 0;
@@ -67,7 +66,6 @@
       c.classList.toggle("neg", Number(v) < 0);
       b.classList.remove("pulo"); void b.offsetWidth; b.classList.add("pulo");
     });
-    notas.textContent = s.querySelector("template.fala")?.content.textContent || "";
     indice.querySelectorAll("button").forEach((b, j) => b.classList.toggle("aqui", j === atual));
     history.replaceState(null, "", "#" + (atual + 1));
   }
@@ -97,9 +95,8 @@
     else if (["arrowleft", "backspace", "pageup"].includes(k)) { e.preventDefault(); voltar(); }
     else if (k === "home") mostrar(0, 0);
     else if (k === "end") mostrar(slides.length - 1, 0);
-    else if (k === "n") notas.classList.toggle("aberto");
     else if (k === "g") indice.classList.toggle("aberto");
-    else if (k === "escape") { notas.classList.remove("aberto"); indice.classList.remove("aberto"); }
+    else if (k === "escape") { indice.classList.remove("aberto"); }
     else if (k === "f") {
       if (document.fullscreenElement) document.exitFullscreen();
       else document.documentElement.requestFullscreen();
